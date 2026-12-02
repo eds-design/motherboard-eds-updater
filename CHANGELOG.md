@@ -2,6 +2,7 @@
 
 ## 0.1.0 — 2026-12-02
 
+- Add localized module-list metadata, including the missing Bulgarian description.
 - Use `eds-updater` for the module folder, slug, and URL; display `EDS Updater` in the interface.
 - Keep `motherboard-eds-updater` as the project/repository name.
 - Keep existing private storage and redirect the former admin URL.

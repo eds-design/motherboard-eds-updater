@@ -1,5 +1,7 @@
 <?php
 return [
+    'module.eds-updater.name' => 'EDS Updater',
+    'module.eds-updater.description' => 'Check official Motherboard releases and install updates from the admin interface.',
     'eds_updater.nav' => 'Updates',
     'eds_updater.subtitle' => 'Official Motherboard releases. Automatic checks; updates when you choose.',
     'eds_updater.installed' => 'Installed version',

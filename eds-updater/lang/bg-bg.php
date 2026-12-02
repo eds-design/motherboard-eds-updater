@@ -1,5 +1,7 @@
 <?php
 return [
+    'module.eds-updater.name' => 'EDS Updater',
+    'module.eds-updater.description' => 'Проверка за нови официални версии на Motherboard и обновяване през административния интерфейс.',
     'eds_updater.nav' => 'Обновявания',
     'eds_updater.subtitle' => 'Официални версии на Motherboard. Проверка автоматично, обновяване по твой избор.',
     'eds_updater.installed' => 'Инсталирана версия',
