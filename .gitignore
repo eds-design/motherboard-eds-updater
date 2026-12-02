@@ -1,0 +1,18 @@
+# Local configuration, credentials, and runtime data
+.env
+.env.*
+!.env.example
+config.php
+.eds-updater-*/
+/backups/
+/artifacts/
+*.sql
+*.log
+
+# Release archives are attached to GitHub Releases separately.
+*.zip
+
+# Local editor / OS files
+.idea/
+.vscode/
+.DS_Store
