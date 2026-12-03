@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
-from package import GUARDS, package
+from package import DOCUMENTS, GUARDS, package
 
 
 class PackageTests(unittest.TestCase):
@@ -15,7 +15,8 @@ class PackageTests(unittest.TestCase):
             storage = module / "storage"
             storage.mkdir(parents=True)
             (module / "index.php").write_text("<?php return [];")
-            (source / "README.md").write_text("Module documentation")
+            for name in DOCUMENTS:
+                (source / name).write_text("Module documentation: " + name)
             for name in GUARDS:
                 (storage / name).write_text("guard")
             (storage / "jobs").mkdir()
@@ -27,8 +28,10 @@ class PackageTests(unittest.TestCase):
             destination = root / "release.zip"
             package(source, destination)
             with ZipFile(destination) as archive:
-                self.assertEqual(set(archive.namelist()), {"README.md", "eds-updater/index.php"} |
+                self.assertEqual(set(archive.namelist()), set(DOCUMENTS) | {"eds-updater/index.php"} |
                                  {"eds-updater/storage/" + name for name in GUARDS})
+                for name in DOCUMENTS:
+                    self.assertEqual(archive.read(name), (source / name).read_bytes())
                 installed = root / "installed"
                 saved = installed / "eds-updater/storage/jobs/database.sql"
                 saved.parent.mkdir(parents=True)

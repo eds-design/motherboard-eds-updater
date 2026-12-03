@@ -5,6 +5,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 GUARDS = {".gitignore", ".htaccess", "index.php"}
+DOCUMENTS = ("README.md", "README-BG.md", "CHANGELOG.md", "LICENSE")
 
 
 def package(source: Path, destination: Path) -> None:
@@ -33,7 +34,8 @@ def package(source: Path, destination: Path) -> None:
     with ZipFile(destination, "x", ZIP_DEFLATED) as archive:
         for path in entries:
             archive.write(path, path.relative_to(source).as_posix())
-        archive.write(source / "README.md", "README.md")
+        for name in DOCUMENTS:
+            archive.write(source / name, name)
 
 
 if __name__ == "__main__":

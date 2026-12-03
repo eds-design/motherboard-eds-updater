@@ -1,124 +1,133 @@
 # EDS Updater for Motherboard — 0.2.0
 
-Проект/хранилище: `motherboard-eds-updater`. Папка и идентификатор на модула: `eds-updater`.
+**English** | [Български](README-BG.md)
 
-Отделен модул за проверка и обновяване на **основното приложение Motherboard**
-през административния интерфейс. Не обновява автоматично други модули.
+[Changelog](CHANGELOG.md)
 
-## Поведение
+Project/repository: `motherboard-eds-updater`. Module folder and identifier: `eds-updater`.
 
-- Проверка на официалния GitHub stable release при посещение от администратор,
-  най-много веднъж на 6 часа. Няма cron и няма инсталиране без натискане на бутон.
-- „Провери сега“ → „Подготви обновяването“ → „Архивирай и обнови“.
-- Само администратор с актуални права; POST и CSRF за действията.
-- Изтегля конкретен commit през HTTPS от `michaelstaake/Motherboard`.
-  Не използва `main`, въведени от потребител URL адреси или непроверени redirects.
-- Проверява ZIP пътища, дублирани имена, symlink файлове, лимити за размер,
-  PHP синтаксис, изисквана PHP версия и номера на версията в пакета.
-- Сравнява текущите основни файлове с официалния пакет на инсталираната версия.
-  Спира при локални промени, липсващи основни файлове или конфликти с добавен модул.
-- Запазва `config.php`, ключа за криптиране, прикачените файлове и допълнителните
-  модули, включително EDS Warranty Cards. Обновява модулите, включени в самия core.
-- Запазва хостинг `.htaccess` и `.user.ini`. Ако официалният release променя тези
-  файлове, изисква ръчно обновяване; не пропуска тихо новите сървърни правила.
-- Архивира базата, конфигурацията и **всички заменяни/премахвани файлове**.
-  Това е архив за връщане на конкретното обновяване, не пълен архив на сайта.
-- Блокира новите HTTP заявки чрез временно `.htaccess` правило и проверява реален
-  HTTP 503 от собствения адрес, преди да променя кода.
-- Пише файловете чрез атомичен rename поотделно; сменя `version.php` последен.
-  Нова вътрешна HTTP заявка зарежда новия core и изпълнява неговите миграции.
-  Сайтът се отваря след успешна проверка на версията, схемата и активните модули.
-- Автоматично връща файловете при прихваната грешка преди започване на миграции.
-  След започване на миграции не връща само кода: оставя поддръжката включена.
-- BG/EN интерфейс. Архивът за последната операция може да се изтегли от администратор.
+A standalone module for checking and installing updates to the **Motherboard core
+application** through the admin interface. It does not independently update other modules.
 
-## Изисквания и граници на версия 0.2.0
+## Behavior
+
+- Checks the official GitHub stable release when an administrator visits, at most
+  once every six hours. No cron job and no installation without a button click.
+- **Check now** → **Prepare update** → **Back up and update**.
+- Requires current administrator privileges; actions use POST and CSRF validation.
+- Downloads a specific commit over HTTPS from `michaelstaake/Motherboard`.
+  Does not use `main`, user-supplied URLs or unverified redirects.
+- Validates ZIP paths, duplicate names, symlinks, size limits, PHP syntax,
+  the required PHP version and the version number inside the package.
+- Compares installed core files with the official package for the installed version.
+  Stops on local changes, missing core files or conflicts with an added module.
+- Preserves `config.php`, the encryption key, attachments and third-party modules,
+  including EDS Warranty Cards. Modules bundled with the core are updated with it.
+- Preserves hosting `.htaccess` and `.user.ini` files. If an official release changes
+  them, a manual update is required; upstream server-rule changes are not silently skipped.
+- Backs up the database, configuration and **all replaced/deleted files**.
+  This is a rollback backup for a specific update, not a complete site backup.
+- Blocks new HTTP requests using a temporary `.htaccess` rule and verifies an actual
+  HTTP 503 response from the application's own address before changing code.
+- Writes each file using an atomic rename; updates `version.php` last.
+  A fresh internal HTTP request loads the new core and runs its migrations.
+  The site reopens after verifying the version, database schema and active modules.
+- Automatically restores files after a caught failure before migrations begin.
+  Once migrations have started, failures leave maintenance enabled instead of
+  rolling back code alone.
+- English and Bulgarian interface. Administrators can download the recovery backup
+  for the most recent operation.
+
+## Requirements and limitations in 0.2.0
 
 - Motherboard **26.100+**, PHP **8.4+**, `curl`, `zip`, `pdo_mysql`.
-- Apache със задействан `mod_rewrite`, работещ `.htaccess` и `AllowOverride`.
-  Защитата на storage при Nginx е описана по-долу; самото обновяване все още
-  изисква Apache за режима на поддръжка. Docker image upgrades не се поддържат.
-- Запис в основната папка, заменяните файлове и `.htaccess`; достатъчно място
-  за два разопаковани пакета, резервните файлове и SQL архива.
-- Достъп до GitHub и от PHP до собствения `BASE_URL`. Reverse proxy, WAF или
-  Basic Auth могат да попречат; при неуспешна проверка обновяването спира.
-- Права за запис в `modules/eds-updater/storage/`. Защитата от директен HTTP достъп
-  се проверява преди запис на кеш, подготовка, инсталиране и изтегляне на архив.
-- Базата трябва да съдържа InnoDB таблици. Views, triggers, events и stored routines
-  изискват ръчно обновяване; модулът отказва да създаде непълен архив за тях.
-- Преди инсталиране всички служители трябва да приключат работа, а външни задачи,
-  CLI скриптове и интеграции, които пишат в базата, трябва да бъдат спрени.
-  HTTP поддръжката не прекъсва вече изпълняващи се заявки и външни DB връзки.
-- PHP/FPM/хостинг timeout, аварийно спиране или липса на място могат да прекъснат
-  процеса. Няма обещание за възстановяване през счупения core: има offline процедура.
-- GitHub release архивите не са подписани от този модул. HTTPS и фиксираният
-  commit определят източника; SHA-256 проверките пазят подготвените файлове от промяна.
-- Съвместимостта на външни модули се проверява по декларираните им граници.
-  Това не доказва функционална съвместимост с всяка бъдеща версия.
+- Apache with `mod_rewrite`, working `.htaccess` files and `AllowOverride`.
+  Nginx storage protection is documented below; installation still requires Apache
+  for maintenance mode. Docker image upgrades are not supported.
+- Write access to the application root, files being replaced and `.htaccess`;
+  enough disk space for two extracted packages, file backups and the SQL dump.
+- Access to GitHub and from PHP to the application's own `BASE_URL`. Reverse proxies,
+  WAFs or Basic Auth can interfere; failed verification stops the update.
+- Write access to `modules/eds-updater/storage/`. Protection against direct HTTP
+  access is checked before writing cache data, preparing or installing updates,
+  and generating backup downloads.
+- The database must use InnoDB tables. Views, triggers, events and stored routines
+  require a manual update; the module refuses to create an incomplete backup of them.
+- Before installation, all staff must finish working, and external jobs, CLI scripts
+  and integrations that write to the database must be stopped. HTTP maintenance
+  does not interrupt requests already running or external database connections.
+- PHP/FPM/hosting timeouts, an unexpected shutdown or insufficient disk space can
+  interrupt the operation. Recovery through a broken core is not guaranteed;
+  an offline recovery procedure is provided.
+- GitHub release archives are not signed by this module. HTTPS and the pinned
+  commit identify the source; SHA-256 checks detect changes to prepared files.
+- Third-party module compatibility is checked against declared version bounds.
+  This does not prove functional compatibility with every future release.
 
-## Инсталиране
+## Installation
 
-Ако вече е качена версия с папка `motherboard-eds-updater`, изключи стария
-модул, замени го с папка `eds-updater` и включи новото име.
-Не оставяй двете копия активни едновременно. Съществуващата частна папка
-`.eds-updater-<installation-hash>`, кешът и архивите се запазват.
-Старият адрес `/motherboard-eds-updater` пренасочва към `/eds-updater`.
+If an older installation uses the `motherboard-eds-updater` module folder, disable
+that module, replace it with `eds-updater` and enable the new identifier.
+Do not leave both copies active. The existing private directory
+`.eds-updater-<installation-hash>`, cache and backups are preserved.
+The former `/motherboard-eds-updater` URL redirects to `/eds-updater`.
 
-1. Разархивирай пакета и качи папката **`eds-updater`** в `public_html/modules/`.
-   Получава се `public_html/modules/eds-updater/index.php`.
-2. Влез като администратор → **Settings → Modules** → включи **EDS Updater**.
-3. Отвори **Обновявания** в навигацията и натисни **Провери сега**.
-4. Модулът използва **`modules/eds-updater/storage/`** автоматично. Не е нужна
-   допълнителна папка или промяна в `config.php`. PHP потребителят трябва да има
-   права за запис. При Apache модулът създава/поправя `.htaccess` с `Require all denied`
-   и защитен `index.php`; потвърждава HTTP 403 за SQL, ZIP, JSON, PHP и вложен файл.
-   При достъпно съдържание, 404, пренасочване или грешка в заявката спира операцията.
-5. При налична нова версия натисни **Подготви обновяването**. Това изтегля и
-   проверява пакета; не променя приложението. Прегледай резултата и файловете.
-6. След приключване на работата в системата потвърди това във формуляра и натисни
-   **Архивирай и обнови**. Не изпращай формуляра повторно.
-7. След успешно обновяване отвори поръчка и гаранционна карта, провери прегледа и
-   печата. Изтегли архива за възстановяване и го пази на частно място.
+1. Extract the package and upload the **`eds-updater`** folder to `public_html/modules/`.
+   The module entry point becomes `public_html/modules/eds-updater/index.php`.
+2. Sign in as an administrator → **Settings → Modules** → enable **EDS Updater**.
+3. Open **Updates** in the navigation and click **Check now**.
+4. The module automatically uses **`modules/eds-updater/storage/`**. No separate
+   directory or `config.php` change is required. The PHP user needs write access.
+   On Apache, the module creates/repairs `.htaccess` with `Require all denied` and
+   a protected `index.php`; it verifies HTTP 403 for SQL, ZIP, JSON, PHP and a nested
+   file. Accessible content, a 404, a redirect or a request error stops the operation.
+5. When a newer version is available, click **Prepare update**. This downloads and
+   checks the package without changing the application. Review the result and file list.
+6. Once work in the system has stopped, confirm this in the form and click
+   **Back up and update**. Do not submit the form again.
+7. After a successful update, open a service job and a warranty card; check preview
+   and printing. Download the recovery backup and keep it in a private location.
 
-Първо тествай върху копие на инсталацията. Локалните тестове не проверяват PHP
-разширенията, правата и ограниченията на конкретния споделен хостинг.
+Test on a copy of the installation first. Local tests do not verify the PHP
+extensions, permissions or restrictions of a particular shared-hosting account.
 
-## Хранилище и обновяване на самия модул
+## Storage and updating the module itself
 
-В `storage/` се пазят кешът, подготвените пакети и архивите. Папката е вътре в
-модула, но HTTP достъпът е забранен. Не добавяй разрешаващи правила в нея.
-Сървърни файлове от пакетите (`.htaccess` и `.user.ini`) се записват с неактивни
-имена `.eds-stored-htaccess` и `.eds-stored-user-ini`, за да не променят защитата.
-При инсталиране/възстановяване модулът връща оригиналните имена.
+`storage/` contains the cache, prepared packages and backups. It lives inside the
+module folder, but direct HTTP access is denied. Do not add rules that allow access.
+Server configuration files from packages (`.htaccess` and `.user.ini`) are stored
+under inactive names, `.eds-stored-htaccess` and `.eds-stored-user-ini`, so they cannot
+change storage protection. Installation and recovery restore their original names.
 
-При обновяване на **EDS Updater** качвай новия код върху съществуващата папка.
-**Не изтривай и не заменяй цялата `storage/`**; презаписват се само доставените
-защитни файлове `.htaccess`, `index.php` и `.gitignore`. Motherboard обновяванията
-също запазват тази папка, защото изключват целия модул `eds-updater`.
-Деинсталиране чрез изтриване на папката на модула ще изтрие и архивите в нея.
+When updating **EDS Updater**, upload the new code over the existing module folder.
+**Do not delete or replace the entire `storage/` directory.** Only the supplied
+`.htaccess`, `index.php` and `.gitignore` guard files should be overwritten.
+Motherboard updates also preserve this directory because they exclude the entire
+`eds-updater` module. Deleting the module folder to uninstall it also deletes
+any backups stored inside it.
 
-При преминаване от 0.1.x старото стандартно хранилище
-`.eds-updater-<installation-hash>` се копира автоматично при първата проверка
-на защитата. Копираните файлове се проверяват с SHA-256; оригиналите остават.
-При прекъсване копирането се повтаря само ако съществуващите копия съвпадат.
-Подготвено/незавършено обновяване блокира преместването: първо го приключи или
-възстанови със старата версия на модула. Не сменяй версията на модула по време
-на обновяване на Motherboard. Две инсталации не могат да споделят едно хранилище.
+When upgrading from 0.1.x, the legacy default storage directory
+`.eds-updater-<installation-hash>` is copied automatically during the first storage
+protection check. Copies are verified with SHA-256; the originals remain intact.
+After an interruption, copying resumes only if existing copies match the originals.
+A prepared or unfinished update blocks migration: complete it or recover using the
+previous module version first. Do not replace the module during a Motherboard update.
+Two installations cannot share the same storage directory.
 
-Ако вече има изрично зададен `EDS_UPDATE_STORAGE`, той продължава да се използва
-и не се премества автоматично. По желание остава възможен външен частен път:
+An explicitly configured `EDS_UPDATE_STORAGE` remains in use and is not migrated
+automatically. An external private directory remains an optional configuration:
 
 ```php
 define('EDS_UPDATE_STORAGE', '/home/ACCOUNT/private/eds-updater');
 ```
 
-Този изричен път трябва да е извън целия DocumentRoot и разрешен от `open_basedir`.
-Не премахвай настройката, преди да си осигурил пренасяне на съществуващите архиви.
+This explicit path must be outside the entire DocumentRoot and permitted by
+`open_basedir`. Do not remove the setting before arranging to transfer existing backups.
 
 ### Nginx
 
-Nginx не използва `.htaccess`. В съответния `server` блок добави **и двете** правила
-(адаптирай префикса, ако Motherboard е в поддиректория):
+Nginx does not read `.htaccess` files. Add **both** rules to the relevant `server`
+block, adjusting the prefix if Motherboard is installed in a subdirectory:
 
 ```nginx
 location = /modules/eds-updater/storage {
@@ -129,41 +138,43 @@ location ^~ /modules/eds-updater/storage/ {
 }
 ```
 
-Провери с `nginx -t`, после презареди конфигурацията. `^~` не допуска общото
-regex правило за PHP да обработва файлове в storage. Приложи забраната на всеки
-публичен virtual host/alias, който обслужва тази инсталация, включително Nginx
-пред Apache. Проверка през `BASE_URL` не може да провери други домейни/aliases.
+Run `nginx -t`, then reload the configuration. `^~` prevents a general PHP regex
+location from handling files inside storage. Apply the restriction to every public
+virtual host/alias serving this installation, including Nginx in front of Apache.
+A check through `BASE_URL` cannot verify other domains or aliases.
 
-**Това защитава хранилището; не добавя поддръжка за обновяване на чист Nginx.**
-За автоматичния режим на поддръжка и инсталирането модулът още изисква Apache
-с работещ `.htaccess`. Само добавяне на тези правила не променя това изискване.
+**These rules protect storage; they do not enable updates on a pure Nginx setup.**
+Automatic maintenance mode and installation still require Apache with working
+`.htaccess` rules. Adding the rules above does not change this requirement.
 
-Документация: [Apache Require](https://httpd.apache.org/docs/2.4/mod/mod_authz_core.html#require),
+Documentation: [Apache Require](https://httpd.apache.org/docs/2.4/mod/mod_authz_core.html#require),
 [Nginx location](https://nginx.org/en/docs/http/ngx_http_core_module.html#location).
 
-## Архиви и прекъснато обновяване
+## Backups and interrupted updates
 
-Защитената папка съдържа `state.json`, lock файл, кеш на проверката и `jobs/<id>/`.
-Всеки подготвен опит получава отделна директория. `backup/` съдържа:
+The protected directory contains `state.json`, a lock file, the release-check cache
+and `jobs/<id>/`. Each preparation attempt gets its own directory. `backup/` contains:
 
-- `database.sql` — всички поддържани таблици, включително таблиците на модулите;
-- `config.php` — конфигурацията и постоянният ключ за криптиране;
-- `files/` и `files.json` — предишните версии на променяните файлове, права и хешове;
-- `htaccess.original` — точният файл преди временното правило за поддръжка.
+- `database.sql` — all supported tables, including module tables;
+- `config.php` — configuration and the permanent encryption key;
+- `files/` and `files.json` — previous versions of changed files, permissions and hashes;
+- `htaccess.original` — the exact file from before the temporary maintenance rule.
 
-Архивите и подготвените пакети не се изтриват автоматично. След проверен успешен
-ъпдейт можеш да преместиш стари `jobs/` на друго частно място. Не изтривай текущата
-операция по време на обновяване. Не качвай архивите в публична папка или GitHub.
+Backups and prepared packages are not deleted automatically. After a verified
+successful update, you can move old `jobs/` directories to another private location.
+Do not delete the current operation during an update. Do not upload backups to
+public directories or GitHub.
 
-При грешка или прекъсване прочети `state.json` през File Manager/SSH:
+After an error or interruption, inspect `state.json` using File Manager/SSH:
 
-1. Запази режимa на поддръжка и спри всички външни задачи.
-2. Ако фазата е `migrating` или `recovery_required`, възстанови **съответния**
-   `jobs/<id>/backup/database.sql` в базата на тази инсталация чрез хостинга.
-   Ако миграцията е добавила нови таблици, възстановяването трябва да е в чиста
-   целева база или новите таблици трябва да бъдат премахнати по прегледан план.
-   SQL файлът заменя архивираните таблици, но не изтрива неизвестни нови таблици.
-3. След възстановяване на базата изпълни с PHP 8.4+ и потребител с права за файловете:
+1. Keep maintenance mode enabled and stop all external jobs.
+2. If the phase is `migrating` or `recovery_required`, restore the **matching**
+   `jobs/<id>/backup/database.sql` to this installation's database through hosting access.
+   If migrations created new tables, restore into a clean target database or remove
+   the new tables under a reviewed recovery plan. The SQL dump replaces backed-up
+   tables but does not delete unknown new tables.
+3. After restoring the database, run the following with PHP 8.4+ as a user with
+   the necessary file permissions:
 
    ```bash
    php /path/to/public_html/modules/eds-updater/tools/recover.php \
@@ -171,68 +182,71 @@ regex правило за PHP да обработва файлове в storage.
      --database-restored
    ```
 
-   При външен път добави `--storage=/home/ACCOUNT/private/eds-updater`.
+   For an external directory, add `--storage=/home/ACCOUNT/private/eds-updater`.
 
-4. Само когато фазата е `backing_up` или `installing` и миграциите **не са започнали**, може
-   да използваш `--before-migrations` вместо `--database-restored`.
-5. Скриптът проверява архива, връща старите файлове, изтрива новодобавените файлове
-   от тази операция и възстановява оригиналния `.htaccess` **последен**.
-   Не се свързва с базата и не я възстановява вместо теб.
-6. Провери входа, поръчките и модулите преди служителите да възобновят работа.
+4. Only when the phase is `backing_up` or `installing` and migrations **have not
+   started**, you may use `--before-migrations` instead of `--database-restored`.
+5. The script verifies the backup, restores previous files, removes files newly
+   added by that operation, and restores the original `.htaccess` **last**.
+   It does not connect to or restore the database for you.
+6. Check login, service jobs and modules before staff resume work.
 
-Без SSH: възстанови базата през хостинг панела; копирай `backup/files/` върху
-основната папка според логическите пътища във `files.json` (източникът е
-`stored_path`, когато е зададен). Внесените стари архиви може да използват
-`.eds-stored-htaccess`/`.eds-stored-user-ini` без `stored_path`; върни имената
-`.htaccess`/`.user.ini` само при възстановяване в основната папка. Премахни само файловете с `hash: null` от `files.json`, възстанови
-оригиналния `.htaccess` последен. За отблокиране на следващи обновявания използвай
-recovery скрипта чрез поддръжката на хостинга. Не премахвай поддръжката, докато
-файловете и базата не са от една и съща версия.
+Without SSH: restore the database through the hosting panel, then copy `backup/files/`
+into the application root according to the logical paths in `files.json`. Use
+`stored_path` as the source when present. Imported older backups may use
+`.eds-stored-htaccess`/`.eds-stored-user-ini` without `stored_path`; restore the names
+`.htaccess`/`.user.ini` only when restoring files into the application root.
+Remove only files with `hash: null` in `files.json` and restore the original
+`.htaccess` last. Ask hosting support to run the recovery script to unblock future
+updates. Keep maintenance enabled until the files and database match the same version.
 
-## Проверки при разработка
+## Development checks
 
-С PHP 8.4+ и ZIP:
+With PHP 8.4+ and ZIP:
 
 ```bash
 php eds-updater/tests/run.php
 ```
 
-`tests/integration.php` отказва да работи извън еднократната тестова база
-`eds_update_test` на Docker хост `eds-updater-test-db` с `EDS_UPDATE_TEST=1`.
-Тестът използва реалния Motherboard loader, контролери, login/CSRF, Apache и MySQL.
-Създава синтетична нова версия само в копие под `/tmp`; не публикува версии и не
-обновява реална инсталация. SQL restore се проверява в отделна временна база.
+`tests/integration.php` refuses to run outside the disposable `eds_update_test`
+database on Docker host `eds-updater-test-db` with `EDS_UPDATE_TEST=1`.
+It uses the real Motherboard loader, controllers, login/CSRF, Apache and MySQL.
+It creates synthetic releases only in a copy under `/tmp`; it does not publish
+releases or update a real installation. SQL restoration is checked in a separate
+temporary database.
 
-За наличния локален Docker образ на Motherboard тестовият PHP образ се подготвя
-с `FROM motherboard-app-web:latest`, `RUN docker-php-ext-install zip` и
-`ENTRYPOINT []`, под името `eds-updater-test:local`. След това:
+For the existing local Motherboard Docker image, prepare a PHP test image using
+`FROM motherboard-app-web:latest`, `RUN docker-php-ext-install zip` and
+`ENTRYPOINT []`, tagged `eds-updater-test:local`. Then run:
 
 ```bash
 bash eds-updater/tests/docker-integration.sh /absolute/path/to/motherboard-app
 ```
 
-Скриптът използва само Git-tracked core файлове и кода на гаранционния модул,
-създава собствени примерни записи, не публикува портове и премахва временните
-контейнери, мрежа и данни при приключване. Нужен е наличен MySQL 8.4 Docker образ.
+The script uses only Git-tracked core files and the warranty module code, creates
+its own sample records, publishes no ports and removes temporary containers,
+network and data on completion. A local MySQL 8.4 Docker image is required.
 
-Проектът не променя core файловете на работния checkout. Единственото временно
-изменение на хостинг конфигурация при реално обновяване е `.htaccess` поддръжката.
+Development work does not change core files in the working checkout. During an
+actual update, the only temporary hosting-configuration change is the `.htaccess`
+maintenance rule.
 
-## Пакет за разпространение
+## Release package
 
-От корена на хранилището:
+From the repository root:
 
 ```bash
 python3 tools/package.py ../eds-updater-0.2.0.zip
 ```
 
-Скриптът включва кода и README, пропуска тестовете и **не обхожда съдържанието на
-storage**. В ZIP влизат само трите защитни файла на storage. Използвай този
-скрипт вместо ZIP на инсталираната папка. `.gitignore` в storage изключва
-runtime файловете от Git; не ги добавяй с `git add -f`.
+The script includes module code, both READMEs, CHANGELOG and LICENSE. It excludes
+tests and **does not traverse runtime storage contents**. Only the three storage
+guard files are included in the ZIP. Use this script instead of zipping an installed
+module folder. The storage `.gitignore` excludes runtime files from Git; do not
+force-add them with `git add -f`.
 
-Проверка на изключването на runtime данни и запазването на съществуващ архив
-при разархивиране върху модул: `python3 -B tools/test_package.py`.
+Check runtime-data exclusion and preservation of existing backups when extracting
+a release over a module: `python3 -B tools/test_package.py`.
 
-При Docker с bind mount на `public_html` storage се пази на хоста и преживява
-рестартиране/пресъздаване на web контейнера. Не е нужен допълнителен volume.
+With Docker and a bind mount for `public_html`, storage remains on the host and
+survives web-container restarts/recreation. No additional volume is required.
