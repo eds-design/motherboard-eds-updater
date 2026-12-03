@@ -26,13 +26,26 @@ done
 mkdir -p "$fixture/source" "$fixture/html" "$fixture/private"
 git -C "$app_source" archive HEAD public_html | tar -x -C "$fixture/source"
 cp -a "$fixture/source/public_html/." "$fixture/html/"
-cp -a "$module_source" "$fixture/html/modules/eds-updater"
+mkdir -p "$fixture/html/modules/eds-updater"
+# Copy code and tracked guards, never developer runtime storage.
+tar -C "$module_source" --exclude=./storage -cf - . | tar -C "$fixture/html/modules/eds-updater" -xf -
+mkdir "$fixture/html/modules/eds-updater/storage"
+for guard in .htaccess .gitignore index.php; do
+    cp "$module_source/storage/$guard" "$fixture/html/modules/eds-updater/storage/$guard"
+done
 cp -a "$app_source/public_html/modules/eds-warranty-cards" "$fixture/html/modules/"
 cp "$fixture/html/config.sample.php" "$fixture/html/config.php"
-cat >> "$fixture/html/config.php" <<'PHP'
-
-define('EDS_UPDATE_STORAGE', '/var/www/private');
-PHP
+# A second virtual host deliberately ignores .htaccess to test failure before data writes.
+cat > "$fixture/unprotected.conf" <<'APACHE'
+Listen 18089
+<VirtualHost *:18089>
+    DocumentRoot /var/www/html
+    <Directory /var/www/html>
+        AllowOverride None
+        Require all granted
+    </Directory>
+</VirtualHost>
+APACHE
 docker network create --internal eds-updater-test-net >/dev/null
 created_network=1
 docker run -d --name eds-updater-test-db --network eds-updater-test-net \
@@ -53,9 +66,10 @@ docker run -d --name eds-updater-test-web --network eds-updater-test-net \
     -e APP_ENCRYPTION_KEY=eds-updater-isolated-test-key-at-least-32-characters \
     -e APP_TIMEZONE=Europe/Sofia -e EDS_UPDATE_TEST=1 \
     -v "$fixture/html:/var/www/html" -v "$fixture/private:/var/www/private" \
+    -v "$fixture/unprotected.conf:/etc/apache2/conf-enabled/unprotected-test.conf:ro" \
     -v "$module_source:/module:ro" "$test_image" sh -c '
-        mkdir -p /var/lib/php/sessions
-        chown -R www-data:www-data /var/www/html /var/www/private /var/lib/php/sessions
+        mkdir -p /var/lib/php/sessions /var/www/.eds-updater-69dd2b02e1f3
+        chown -R www-data:www-data /var/www/html /var/www/private /var/lib/php/sessions /var/www/.eds-updater-69dd2b02e1f3
         sed -i "s/Listen 80/Listen 18088/" /etc/apache2/ports.conf
         sed -i "s/\*:80/*:18088/" /etc/apache2/sites-available/000-default.conf
         apache2-foreground' >/dev/null

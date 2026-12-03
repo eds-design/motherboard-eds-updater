@@ -6,7 +6,12 @@ use RuntimeException;
 
 final class Updater
 {
-    public function __construct(public readonly string $root, public readonly string $storage, private GitHub $github = new GitHub()) {}
+    public function __construct(public readonly string $root, public readonly string $storage, private GitHub $github = new GitHub(), private ?Storage $storageGuard = null) {}
+
+    public function validateStorage(): void
+    {
+        $this->storageGuard?->validate();
+    }
 
     public function state(): array
     {
@@ -15,6 +20,12 @@ final class Updater
 
     public function check(bool $force = false): array
     {
+        $cached = Files::readJson($this->storage . '/release.json');
+        if (!$force && time() - ($cached['checked_at'] ?? 0) < 21600) {
+            return $cached;
+        }
+        $this->validateStorage();
+        // Validation may have imported a cache from the legacy storage location.
         $cached = Files::readJson($this->storage . '/release.json');
         if (!$force && time() - ($cached['checked_at'] ?? 0) < 21600) {
             return $cached;
@@ -36,6 +47,7 @@ final class Updater
 
     public function prepare(string $current, array $modules): array
     {
+        $this->validateStorage();
         return Files::lock($this->storage, function () use ($current, $modules): array {
             $this->assertIdle();
             GitHub::version($current);
@@ -66,7 +78,7 @@ final class Updater
                 throw new RuntimeException('The application root and .htaccess must be writable.');
             }
             $state = [
-                'root' => $this->root,
+                'root' => $this->root, 'artifact_format' => 2,
                 'id' => $id, 'status' => $plan['conflicts'] ? 'blocked' : 'prepared',
                 'created_at' => time(), 'from' => $current, 'to' => $release['version'],
                 'release' => $release, 'commit' => $targetSha, 'baseline_commit' => $baseSha,
@@ -81,9 +93,10 @@ final class Updater
 
     public function install(string $id, string $current, PDO $pdo, string $baseUrl): void
     {
+        $this->validateStorage();
         Files::lock($this->storage, function () use ($id, $current, $pdo, $baseUrl): void {
             $state = $this->state();
-            if (($state['status'] ?? '') !== 'prepared' || !hash_equals($state['id'] ?? '', $id)
+            if (($state['artifact_format'] ?? null) !== 2 || ($state['status'] ?? '') !== 'prepared' || !hash_equals($state['id'] ?? '', $id)
                 || ($state['root'] ?? '') !== $this->root
                 || !preg_match('/^[a-f0-9]{32}$/D', $id) || ($state['from'] ?? '') !== $current
                 || !version_compare($state['to'] ?? '', $current, '>')
@@ -98,7 +111,7 @@ final class Updater
             }
             $size = 0;
             foreach ($state['changes'] as $path => $change) {
-                $size += $change['after'] !== null ? filesize($work . '/release/' . $path) : 0;
+                $size += $change['after'] !== null ? filesize(Files::artifactPath($work . '/release', $path)) : 0;
                 $size += $change['before'] !== null ? filesize($this->root . '/' . $path) : 0;
             }
             $dbSize = (int) $pdo->query('SELECT COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH),0) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()')->fetchColumn();
@@ -131,9 +144,9 @@ final class Updater
                 Backup::database($pdo, $backup . '/database.sql');
                 foreach ($state['changes'] as $path => $change) {
                     $destination = Files::safePath($this->root, $path);
-                    $backupManifest[$path] = ['hash' => $change['before'], 'mode' => is_file($destination) ? fileperms($destination) & 0777 : 0644];
+                    $backupManifest[$path] = ['hash' => $change['before'], 'stored_path' => Files::encodedArtifactName($path), 'mode' => is_file($destination) ? fileperms($destination) & 0777 : 0644];
                     if ($change['before'] !== null) {
-                        Files::write(Files::safePath($backup . '/files', $path), Files::read($destination));
+                        Files::write(Files::artifactPath($backup . '/files', $path), Files::read($destination));
                     }
                 }
                 Files::json($backup . '/files.json', $backupManifest);
@@ -156,7 +169,7 @@ final class Updater
                             opcache_invalidate($destination, true);
                         }
                     } else {
-                        Files::write($destination, Files::read($work . '/release/' . $path), $backupManifest[$path]['mode'], 0755);
+                        Files::write($destination, Files::read(Files::artifactPath($work . '/release', $path)), $backupManifest[$path]['mode'], 0755);
                     }
                 }
                 foreach ($state['changes'] as $path => $change) {
@@ -205,7 +218,7 @@ final class Updater
     {
         // Verify all saved files before restoring any.
         foreach ($manifest as $path => $info) {
-            if ($info['hash'] !== null && Files::hash(Files::safePath($backup . '/files', $path)) !== $info['hash']) {
+            if ($info['hash'] !== null && Files::hash(self::backupPath($backup, $path, $info)) !== $info['hash']) {
                 throw new RuntimeException('Damaged file backup: ' . $path);
             }
         }
@@ -219,9 +232,19 @@ final class Updater
                     opcache_invalidate($destination, true);
                 }
             } else {
-                Files::write($destination, Files::read($backup . '/files/' . $path), $info['mode'], 0755);
+                Files::write($destination, Files::read(self::backupPath($backup, $path, $info)), $info['mode'], 0755);
             }
         }
+    }
+
+    private static function backupPath(string $backup, string $path, array $info): string
+    {
+        if (isset($info['stored_path'])) {
+            return Files::safePath($backup . '/files', $info['stored_path']);
+        }
+        // Both external 0.1 backups and their safely renamed imported copies remain recoverable.
+        $original = Files::safePath($backup . '/files', $path);
+        return is_file($original) ? $original : Files::artifactPath($backup . '/files', $path);
     }
 
     private function saveState(array $state): void

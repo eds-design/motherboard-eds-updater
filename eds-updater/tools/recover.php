@@ -11,9 +11,9 @@ use EdsUpdater\Updater;
 
 $options = getopt('', ['root:', 'storage:', 'database-restored', 'before-migrations']);
 $root = realpath($options['root'] ?? '');
-$storage = realpath($options['storage'] ?? '');
-if (!$root || !$storage || !isset($options['root'], $options['storage'])) {
-    fwrite(STDERR, "Usage: php recover.php --root=/path/to/public_html --storage=/private/path --database-restored\n"
+$storage = realpath($options['storage'] ?? ($root ? $root . '/modules/eds-updater/storage' : ''));
+if (!$root || !$storage || !isset($options['root'])) {
+    fwrite(STDERR, "Usage: php recover.php --root=/path/to/public_html [--storage=/private/path] --database-restored\n"
         . "Use --before-migrations only if the stored phase shows that migrations never started.\n");
     exit(1);
 }

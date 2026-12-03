@@ -96,6 +96,57 @@ final class Files
         return $hash;
     }
 
+    // Archive payloads must not introduce active per-directory server rules.
+    // Logical paths in manifests stay unchanged; only the stored names differ.
+    public static function artifactPath(string $root, string $relative): string
+    {
+        return self::safePath($root, self::encodedArtifactName($relative));
+    }
+
+    public static function encodedArtifactName(string $relative): string
+    {
+        if (!self::relative($relative)) {
+            throw new RuntimeException('Unsafe artifact path.');
+        }
+        return implode('/', array_map(static function (string $part): string {
+            if (str_starts_with(strtolower($part), '.eds-stored-')) {
+                throw new RuntimeException('Reserved artifact filename.');
+            }
+            if (in_array(strtolower($part), ['.htaccess', '.user.ini'], true) && strtolower($part) !== $part) {
+                throw new RuntimeException('Ambiguous server configuration filename.');
+            }
+            return match ($part) {
+                '.htaccess' => '.eds-stored-htaccess',
+                '.user.ini' => '.eds-stored-user-ini',
+                default => $part,
+            };
+        }, explode('/', $relative)));
+    }
+
+    public static function copyVerified(string $source, string $destination): void
+    {
+        $hash = self::hash($source) ?? throw new RuntimeException('Missing migration source.');
+        if (file_exists($destination)) {
+            if (self::hash($destination) !== $hash) {
+                throw new RuntimeException('Storage migration conflict: ' . $destination);
+            }
+            return;
+        }
+        self::directory(dirname($destination));
+        $temporary = tempnam(dirname($destination), '.eds-');
+        if ($temporary === false) {
+            throw new RuntimeException('Cannot create storage migration file.');
+        }
+        try {
+            if (!copy($source, $temporary) || self::hash($temporary) !== $hash || !chmod($temporary, 0600)
+                || !rename($temporary, $destination)) {
+                throw new RuntimeException('Storage migration copy failed.');
+            }
+        } finally {
+            if (is_file($temporary)) { unlink($temporary); }
+        }
+    }
+
     public static function storage(string $root, string $documentRoot, ?string $configured = null): string
     {
         $root = realpath($root) ?: throw new RuntimeException('Invalid installation path.');

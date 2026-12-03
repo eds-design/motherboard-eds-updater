@@ -68,7 +68,7 @@ final class GitHub
         $data = '';
         $bytes = 0;
         curl_setopt_array($handle, [
-            CURLOPT_USERAGENT => 'EDS-Updater/0.1.0',
+            CURLOPT_USERAGENT => 'EDS-Updater/0.2.0',
             CURLOPT_HTTPHEADER => ['Accept: application/vnd.github+json'],
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_TIMEOUT => $timeout,

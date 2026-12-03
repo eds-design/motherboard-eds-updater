@@ -55,6 +55,7 @@ class EdsUpdaterController extends Controller
                     throw new RuntimeException('Unknown updater action.');
                 }
             }
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') { $service->validateStorage(); }
             $state = $service->state();
             $cache = \EdsUpdater\Files::readJson($storage . '/release.json');
         } catch (Throwable $exception) {
@@ -114,6 +115,7 @@ class EdsUpdaterController extends Controller
 
     private function download(\EdsUpdater\Updater $service): void
     {
+        $service->validateStorage();
         \EdsUpdater\Files::lock($service->storage, function () use ($service): void {
             $state = $service->state();
             $id = $state['id'] ?? '';

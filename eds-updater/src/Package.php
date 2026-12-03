@@ -58,7 +58,7 @@ final class Package
                 if (str_ends_with($relative, '.php')) {
                     token_get_all($content, TOKEN_PARSE);
                 }
-                Files::write(Files::safePath($destination, $relative), $content);
+                Files::write(Files::artifactPath($destination, $relative), $content);
                 $manifest[$relative] = hash('sha256', $content);
             }
         } finally {
@@ -153,7 +153,7 @@ final class Package
     public static function verify(string $root, array $manifest): void
     {
         foreach ($manifest as $path => $hash) {
-            if (Files::hash(Files::safePath($root, $path)) !== $hash) {
+            if (Files::hash(Files::artifactPath($root, $path)) !== $hash) {
                 throw new RuntimeException('File changed since preparation: ' . $path);
             }
         }

@@ -1,15 +1,17 @@
 <?php
-foreach (['Files', 'GitHub', 'Package', 'Backup', 'Maintenance', 'Updater'] as $class) {
+foreach (['Files', 'Storage', 'GitHub', 'Package', 'Backup', 'Maintenance', 'Updater'] as $class) {
     require_once __DIR__ . '/src/' . $class . '.php';
 }
 
 function eds_updater_service(): \EdsUpdater\Updater
 {
-    return new \EdsUpdater\Updater(ROOT_PATH, \EdsUpdater\Files::storage(
+    $storage = new \EdsUpdater\Storage(
         ROOT_PATH,
         $_SERVER['DOCUMENT_ROOT'] ?? '',
+        BASE_URL,
         defined('EDS_UPDATE_STORAGE') ? EDS_UPDATE_STORAGE : null
-    ));
+    );
+    return new \EdsUpdater\Updater(ROOT_PATH, $storage->path, storageGuard: $storage);
 }
 
 function eds_updater_escape(mixed $value): string

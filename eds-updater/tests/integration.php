@@ -15,6 +15,7 @@ require '/module/bootstrap.php';
 use EdsUpdater\Files;
 use EdsUpdater\Package;
 use EdsUpdater\Updater;
+use EdsUpdater\Storage;
 
 $checks = 0;
 function verify(bool $ok, string $label): void {
@@ -54,8 +55,45 @@ $insert = $pdo->prepare('INSERT INTO eds_update_sample (id,label,payload,amount,
 $insert->execute([0, "Български 'текст'\n\\ знак", "a\x00\xffb", '12.30', null]);
 Files::write(ROOT_PATH . '/attachments/updater-test.txt', 'attachment remains');
 Files::write(ROOT_PATH . '/core/eds-test-obsolete.php', '<?php return "obsolete";');
-$service = new Updater(ROOT_PATH, '/var/www/private');
-Files::json('/var/www/private/release.json', ['checked_at' => time(), 'success_at' => time(), 'error' => null, 'release' => ['version' => '26.101', 'url' => 'https://github.com/michaelstaake/Motherboard/releases', 'notes' => 'Synthetic fixture for local testing only.']]);
+$_SERVER['DOCUMENT_ROOT'] = ROOT_PATH;
+$service = eds_updater_service();
+$storage = $service->storage;
+$unprotected = new Storage(ROOT_PATH, ROOT_PATH, 'http://127.0.0.1:18089');
+$refused = false;
+try { $unprotected->validate(); } catch (RuntimeException $error) { $refused = true; }
+verify($refused && !is_file($storage . '/installation.json'), 'ignored htaccess blocks storage before initialization');
+verify(!glob($storage . '/probe-*'), 'failed protection probes are removed');
+$wrongUrl = new Storage(ROOT_PATH, ROOT_PATH, BASE_URL . '/missing-prefix');
+$refused = false;
+try { $wrongUrl->validate(); } catch (RuntimeException $error) { $refused = true; }
+verify($refused && !is_file($storage . '/installation.json'), '404 does not count as protected storage');
+$legacy = '/var/www/.eds-updater-69dd2b02e1f3';
+Files::json($legacy . '/installation.json', ['root' => ROOT_PATH]);
+Files::json($legacy . '/state.json', ['status' => 'prepared']);
+$refused = false;
+try { $service->validateStorage(); } catch (RuntimeException $error) { $refused = true; }
+verify($refused && !is_file($storage . '/installation.json'), 'pending legacy update prevents migration');
+unlink($legacy . '/state.json');
+Files::write($legacy . '/jobs/legacy/backup/files/core/.htaccess', 'Require all granted');
+Files::write($legacy . '/jobs/legacy/backup/database.sql', '-- legacy backup');
+Files::json($legacy . '/release.json', ['checked_at' => time(), 'release' => ['version' => '26.100']]);
+// The module guard must work independently of the parent modules restriction.
+$parentRules = Files::read(ROOT_PATH . '/modules/.htaccess');
+unlink(ROOT_PATH . '/modules/.htaccess');
+verify($service->check()['release']['version'] === '26.100', 'imported fresh cache is reused without a network release lookup');
+verify(Files::read($storage . '/jobs/legacy/backup/files/core/.eds-stored-htaccess') === 'Require all granted', 'legacy server rules migrate under inert names');
+verify(Files::hash($storage . '/jobs/legacy/backup/database.sql') === Files::hash($legacy . '/jobs/legacy/backup/database.sql'), 'legacy backup copied intact without deleting original');
+verify(http('/modules/eds-updater/storage/jobs/legacy/backup/database.sql')[0] === 403, 'module guard independently denies direct backup access');
+Files::write($storage . '/nested/private.php', '<?php echo "private-token";', 0644, 0755);
+verify(http('/modules/eds-updater/storage/nested/private.php')[0] === 403, 'PHP files in storage cannot execute via HTTP');
+// Every new operation rechecks rules, even after an earlier successful initialization.
+$refused = false;
+try { $unprotected->validate(); } catch (RuntimeException $error) { $refused = true; }
+verify($refused, 'protection is rechecked for initialized storage');
+Files::write(ROOT_PATH . '/modules/.htaccess', $parentRules, 0644);
+$service->validateStorage();
+verify(Files::readJson($storage . '/installation.json')['migrated_from'] === $legacy, 'completed migration is idempotent');
+Files::json($storage . '/release.json', ['checked_at' => time(), 'success_at' => time(), 'error' => null, 'release' => ['version' => '26.101', 'url' => 'https://github.com/michaelstaake/Motherboard/releases', 'notes' => 'Synthetic fixture for local testing only.']]);
 
 verify(http('/eds-updater')[0] === 302, 'anonymous updater request redirects to login');
 verify(http('/eds-updater/health')[0] === 403, 'health endpoint rejects missing private token');
@@ -89,7 +127,7 @@ function stage(Updater $service, string $from, string $to, bool $failHealth = fa
         if ($relative === 'core/eds-test-obsolete.php') { continue; }
         if ($relative === 'version.php') { $content = str_replace("'" . $from . "'", "'" . $to . "'", $content); }
         if ($relative === 'core/Schema.php') { $content = str_replace('VERSION = 3', 'VERSION = 4', $content); }
-        Files::write($work . '/release/' . $relative, $content);
+        Files::write(Files::artifactPath($work . '/release', $relative), $content);
         $new[$relative] = hash('sha256', $content);
     }
     Files::write($work . '/release/core/eds-test-new.php', '<?php return "new";');
@@ -97,7 +135,7 @@ function stage(Updater $service, string $from, string $to, bool $failHealth = fa
     ksort($old); ksort($new);
     $plan = Package::plan(ROOT_PATH, $old, $new);
     verify(!$plan['conflicts'], 'synthetic release has no local conflicts');
-    $state = ['root' => ROOT_PATH, 'id' => $id, 'status' => 'prepared', 'created_at' => time(), 'from' => $from, 'to' => $to,
+    $state = ['root' => ROOT_PATH, 'artifact_format' => 2, 'id' => $id, 'status' => 'prepared', 'created_at' => time(), 'from' => $from, 'to' => $to,
         'old' => $old, 'new' => $new, 'changes' => $plan['changes'], 'conflicts' => [],
         'modules' => $failHealth ? ['eds-updater', 'missing-test-module'] : ['eds-updater', 'eds-warranty-cards']];
     Files::json($service->storage . '/state.json', $state);
@@ -143,7 +181,7 @@ try { $service->install($state['id'], '26.101', $pdo, BASE_URL); } catch (Throwa
 verify($service->state()['status'] === 'recovery_required', 'failed health check requires coordinated recovery');
 verify(http('/login')[0] === 503 && http('/index.php')[0] === 503, 'maintenance blocks routed and direct PHP requests');
 $backup = $service->storage . '/jobs/' . $state['id'] . '/backup';
-$command = escapeshellarg(PHP_BINARY) . ' /module/tools/recover.php --root=/var/www/html --storage=/var/www/private';
+$command = escapeshellarg(PHP_BINARY) . ' /module/tools/recover.php --root=/var/www/html';
 exec($command . ' --before-migrations 2>&1', $deniedOutput, $deniedStatus);
 verify($deniedStatus !== 0 && http('/login')[0] === 503, 'offline recovery refuses code-only rollback after migration started');
 $pdo->exec(Files::read($backup . '/database.sql'));

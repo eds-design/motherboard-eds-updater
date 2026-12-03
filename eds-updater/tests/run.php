@@ -80,6 +80,14 @@ $valid = ['version.php' => '<?php $version = "26.101";', 'index.php' => "<?php i
 archive($tmp . '/valid.zip', $valid);
 $manifest = Package::extract($tmp . '/valid.zip', $tmp . '/extracted', '26.101');
 check(count($manifest) === count($valid), 'valid archive accepted');
+check(!file_exists($tmp . '/extracted/.htaccess') && Files::read(Files::artifactPath($tmp . '/extracted', '.htaccess')) === 'RewriteEngine On', 'archive server rules are inert');
+Package::verify($tmp . '/extracted', $manifest);
+check(true, 'encoded artifact manifest verifies');
+archive($tmp . '/server-rules.zip', array_merge($valid, ['core/.htaccess' => 'Require all granted', 'core/.user.ini' => 'auto_prepend_file=evil.php']));
+Package::extract($tmp . '/server-rules.zip', $tmp . '/server-rules', '26.101');
+check(!file_exists($tmp . '/server-rules/core/.htaccess') && !file_exists($tmp . '/server-rules/core/.user.ini'), 'nested server rules are inert');
+archive($tmp . '/reserved.zip', array_merge($valid, ['.eds-stored-htaccess' => 'collision']));
+rejects(fn() => Package::extract($tmp . '/reserved.zip', $tmp . '/reserved', '26.101'), 'reserved storage names cannot collide');
 rejects(fn() => Package::extract($tmp . '/valid.zip', $tmp . '/wrong-version', '26.102'), 'version mismatch rejected');
 archive($tmp . '/traversal.zip', array_merge($valid, ['../../escape' => 'bad']));
 rejects(fn() => Package::extract($tmp . '/traversal.zip', $tmp . '/traversal', '26.101'), 'archive traversal rejected');
@@ -106,6 +114,13 @@ Files::write($backup . '/files/core/a.php', 'corrupted');
 rejects(fn() => Updater::restoreFiles($root, $backup, $saved), 'corrupt backup blocks rollback before writes');
 check(Files::read($root . '/config.php') === 'private configuration', 'config survives rollback');
 check(Files::read($root . '/attachments/customer.txt') === 'private attachment', 'attachment survives rollback');
+Files::write(Files::artifactPath($backup . '/files', 'core/.htaccess'), 'Require all denied');
+$rules = ['core/.htaccess' => ['hash' => hash('sha256', 'Require all denied'), 'mode' => 0644, 'stored_path' => Files::encodedArtifactName('core/.htaccess')]];
+Updater::restoreFiles($root, $backup, $rules);
+check(Files::read($root . '/core/.htaccess') === 'Require all denied', 'encoded backup restores original server filename');
+unset($rules['core/.htaccess']['stored_path']);
+Updater::restoreFiles($root, $backup, $rules);
+check(Files::read($root . '/core/.htaccess') === 'Require all denied', 'imported legacy backup remains recoverable');
 
 $bg = require dirname(__DIR__) . '/lang/bg-bg.php';
 $en = require dirname(__DIR__) . '/lang/en-us.php';
